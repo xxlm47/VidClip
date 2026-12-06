@@ -129,8 +129,6 @@ def score_transcript_window(start: float, end: float, cues: list[Cue]) -> dict:
         evidence_cues.append({
             "start": round(overlap_start, 3),
             "end": round(overlap_end, 3),
-            "source_start": round(cue.start, 3),
-            "source_end": round(cue.end, 3),
             "text": cue.text,
         })
     return {"score": round(score, 1), "cue_count": len(inside), "signals": signals,
