@@ -161,7 +161,8 @@ def overlap_seconds(start: float, end: float, regions: List[Tuple[float, float]]
 
 def make_candidates(regions: List[Tuple[float, float]], duration: float,
                     min_duration: float, max_duration: float,
-                    allow_silent: bool = False) -> List[Candidate]:
+                    allow_silent: bool = False,
+                    audio_available: bool = True) -> List[Candidate]:
     # Generate a small set of windows anchored at active regions. This avoids
     # scanning every second of a long file and keeps memory use negligible.
     candidates: List[Candidate] = []
@@ -191,7 +192,9 @@ def make_candidates(regions: List[Tuple[float, float]], duration: float,
             # cannot pass the normal importance threshold.
             # Video-only and fully silent windows remain explicitly unscored.
             if (allow_silent or active <= 0.0) and active <= 0.0:
-                label = "no active audio in this window; transcript/manual review required"
+                label = ("no active audio in this window; transcript/manual review required"
+                         if audio_available else
+                         "no audio stream; video-only candidate requires manual review")
                 candidates.append(Candidate(start, end, 0.0, 0.0, 0.0, [label]))
                 continue
             # Technical ranking only. Prefer meaningful active coverage, while
@@ -371,7 +374,7 @@ def analyze(args: argparse.Namespace) -> int:
     # Retain low-activity windows for possible transcript-led ranking.
     # They stay technically unscored when they contain no active audio.
     candidates = make_candidates(regions, duration, args.min_duration, args.max_duration,
-                                 allow_silent=True)
+                                 allow_silent=True, audio_available=has_audio)
     scene_times = []
     if getattr(args, "scene_analysis", False):
         print("Analyzing scene changes (this adds a full video scan)...")
