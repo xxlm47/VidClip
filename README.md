@@ -4,16 +4,16 @@
 
 VidClip turns a long video you have permission to use into a shortlist of shorter moments. The first release is deliberately lightweight: Python standard library + FFmpeg/FFprobe. No AI account, paid API, database server, or local model is required.
 
-> **Status: early MVP (0.1.0-dev).** The baseline detector uses audio activity and silence boundaries. It does not understand speech meaning, detect jokes, verify story completeness, or predict views. Scores are technical ranking signals, not viral predictions.
+> **Status: VidClip 3.0 development branch — not release-ready.** The tool has a 60-second hard minimum, a 90–120-second default target and a maximum of six clips. Transcript-backed ranking uses transparent lexical heuristics, not semantic understanding. A supplied real-video run passed duration/codec checks, but review found missed story context, an out-of-window evidence timestamp, weak publishing metadata and landscape output. Android/Termux validation remains outstanding. See [the release roadmap](docs/VIDCLIP-3-ROADMAP.md).
 
 ## Why VidClip
 
 - Android + Termux, including low-memory devices.
 - Offline fallback with no AI quota or billing dependency.
 - Transparent scoring: explain why a segment ranked highly and what the detector cannot know.
-- Defaults to **4 clips**, each **90–120 seconds**, with subtitles disabled. VidClip refuses to pad the quota with clips shorter than the requested minimum.
+- Defaults to **up to 6 clips**, each **90–120 seconds**, with a hard minimum of **60 seconds** and subtitles disabled. Fewer than six are returned when the source does not contain enough qualifying material.
 - Local files stay local. No upload, telemetry, or account required by the core.
-- Optional transcription and semantic ranking can be added as separate providers later.
+- No claim that scores predict audience interest or virality.
 
 ## MVP features
 
@@ -21,11 +21,11 @@ VidClip turns a long video you have permission to use into a shortlist of shorte
 - Detect active-audio regions and silence boundaries with FFmpeg when audio exists.
 - Accept silent video sources using explicitly unscored video-only candidate windows.
 - Generate candidate windows from the configured minimum (90 seconds by default) up to 120 seconds.
-- Rank candidates using speech/activity density and duration.
+- Rank candidates using technical audio/activity signals and optional transcript heuristics.
 - Select configurable non-overlapping clips.
 - Export MP4 (H.264 + AAC) in source aspect ratio or center-cropped 9:16.
 - Save JSON and CSV reports with timestamps, scores, and detector limitations.
-- Generate a TikTok title, up to five relevant hashtags, and a copy-ready caption for every clip; save `titles_and_hashtags.txt` and `clip_metadata.json`.
+- Generate draft titles, hashtags and captions in `titles_and_hashtags.txt` and `clip_metadata.json`. **Review these before publishing:** current validation found truncated/garbled titles and weak tags.
 - Keep the original video unchanged.
 
 ## Requirements
@@ -50,7 +50,7 @@ Analyze a downloaded video (replace the example path):
 python vidclip.py analyze ~/storage/shared/Download/your-video.mp4
 ```
 
-Default run: export exactly four clips, each 90–120 seconds, without subtitles:
+Default run: export up to six clips, each 90–120 seconds, without generated subtitles:
 
 ```bash
 python vidclip.py analyze ~/storage/shared/Download/your-video.mp4
@@ -59,26 +59,20 @@ python vidclip.py analyze ~/storage/shared/Download/your-video.mp4
 Override the defaults when needed:
 
 ```bash
-python vidclip.py analyze ~/storage/shared/Download/your-video.mp4 --clips 4 --min-duration 90 --max-duration 120 --subtitle-mode none
+python vidclip.py analyze ~/storage/shared/Download/your-video.mp4 --clips 6 --min-duration 90 --max-duration 120 --subtitle-mode none
 ```
 
-The source must contain at least 6 minutes of footage for four non-overlapping 90-second clips. If VidClip cannot find four qualifying moments, it stops with an explanation instead of exporting short filler clips.
+Every exported clip must be at least 60 seconds; the default target is 90–120 seconds. If fewer than six moments qualify, VidClip exports fewer rather than creating filler clips.
 
-Create vertical clips:
+Create vertical clips (currently a center-crop option, not subject-aware reframing):
 
 ```bash
 python vidclip.py analyze ~/storage/shared/Download/your-video.mp4 --aspect vertical
 ```
 
-Choose a shorter ceiling:
-
-```bash
-python vidclip.py analyze ~/storage/shared/Download/your-video.mp4 --max-duration 60 --clips 5
-```
-
 Outputs are written under a unique timestamped folder inside `output/<video-name>/` by default, so a new run does not overwrite earlier clips. VidClip also copies completed exports to Android shared storage at `Movies/VidClip/<video-name>/<run-id>/` when `termux-setup-storage` permission is available. Open the Android Files app and browse to **Internal storage → Movies → VidClip**. Use `--output /path/to/empty-folder` to choose another location; VidClip refuses to overwrite a non-empty custom output folder.
 
-Run the lightweight unit tests (no video fixture or AI model required):
+Run the lightweight unit tests:
 
 ```bash
 python -m unittest discover -s tests -v
@@ -86,9 +80,9 @@ python -m unittest discover -s tests -v
 
 ## TikTok titles, hashtags, and captions
 
-Every run creates `titles_and_hashtags.txt` and `clip_metadata.json` alongside the MP4s. Each clip gets its own title, up to five hashtags, and a copy-ready caption. These files are also copied into Android shared storage with the videos.
+Every run creates `titles_and_hashtags.txt` and `clip_metadata.json` alongside the MP4s. These are **drafts, not verified publishing copy**. The supplied real-video test exposed truncated titles, garbled transcript wording and weak/unrelated hashtags. Do not publish without checking each title and tag against the actual clip.
 
-For accurate clip-specific wording, provide a timed transcript while keeping subtitles disabled:
+For clip-specific transcript evidence, provide a timed transcript while keeping generated subtitles disabled:
 
 ```bash
 python vidclip.py analyze ~/storage/shared/Download/your-video.mp4 --transcript ~/storage/shared/Download/your-video.srt
@@ -100,60 +94,26 @@ Or, if whisper.cpp is already installed with a local model, let VidClip transcri
 python vidclip.py analyze ~/storage/shared/Download/your-video.mp4 --whisper-model /path/to/ggml-model.bin
 ```
 
-Neither option burns subtitles into the MP4 when the default `--subtitle-mode none` is used. Without a transcript, VidClip creates clearly marked filename-based draft titles and tags; it does not pretend to understand the clip's spoken content. Always review names, context, and hashtags before posting. This metadata generator is offline and does not require an API key.
-
-## How the baseline works
-
-1. FFprobe reads duration, dimensions, and stream information.
-2. When audio exists, FFmpeg's `silencedetect` filter finds quiet intervals.
-3. VidClip converts the remaining active intervals into candidate windows. For silent sources, it generates unscored video-only windows instead.
-4. Candidates are scored using active-audio coverage and usable duration.
-5. Greedy overlap suppression keeps the best distinct moments.
-6. FFmpeg exports each selected range and a machine-readable report.
-
-**Important limitation:** audio activity is only a proxy. A loud moment is not necessarily interesting, and a quiet explanation may be excellent. This version does not transcribe words or understand context. The report labels its score as a baseline technical score, not a viral score.
+Neither option burns generated subtitles into the MP4 when the default `--subtitle-mode none` is used. Disabling generated subtitles does not remove text already burned into the source footage.
 
 ## Story-aware mode (optional, no AI required)
 
-If you already have a timed subtitle file, pass it with `--transcript`:
+VidClip parses timed SRT/WebVTT cues and adds separate transcript evidence for opening-hook wording, story-transition and payoff phrases, transcript coverage, word density, punctuation and limited lexical signals. It reports transcript excerpts and uncertainty notes. These are heuristics—not semantic understanding, verified story completeness, emotion detection or virality predictions. Similar transcript segments can be suppressed even when they occur at different timestamps.
 
-```bash
-python vidclip.py analyze video.mp4 --transcript video.srt --clips 5 --max-duration 120
-```
+A supplied real-video comparison showed that story relevance still needs improvement: a major 448–495-second segment was missed, the opening 0–45 seconds was omitted, and one evidence timestamp was outside its exported clip. These are tracked as release blockers in the roadmap.
 
-VidClip parses SRT/WebVTT and adds separate transcript evidence for subtitle coverage, word density, question/exclamation marks, and a small set of hook/payoff/emotion-word cues. These are transparent lexical heuristics, not true emotion detection or viral predictions. The JSON report keeps technical and transcript scores separate. Without a sidecar, the original offline audio-only workflow still works.
+Every exported clip is checked with FFprobe for readable media, duration, video stream and expected audio stream. This does not replace full playback or editorial review.
 
-Every exported clip is checked for readable media, duration, video stream, and expected audio stream. Invalid exports stop the run with a clear error.
-
-See [docs/VIDEO-ANALYSIS-PIPELINE.md](docs/VIDEO-ANALYSIS-PIPELINE.md) and [docs/SAMPLE-VIDEO-ANALYSIS.md](docs/SAMPLE-VIDEO-ANALYSIS.md).
-
-## Planned upgrades
-
-- [x] Optional local Whisper.cpp transcription and per-clip caption export.
-- [x] Extract embedded text subtitle tracks; image-based subtitle tracks still need conversion or transcription.
-- [x] Silent-video input support with honest zero-score reporting.
-- [ ] Semantic highlight ranking: hook, payoff, story completeness, useful information, context.
-- [ ] Scene-change and motion signals as independent, explainable score components.
-- [ ] Caption generation and editable subtitle files.
-- [ ] Safer vertical reframing; speaker/subject tracking as an optional heavier feature.
-- [ ] Local browser review dashboard and Android-friendly import workflow.
-- [ ] Trend Radar with dated sources, niche filters, and freshness labels.
-- [ ] User feedback loop that learns which selected clips perform well.
-- [x] Lightweight unit tests for candidate selection, active-audio scoring, and MP4 filename handling.
-- [ ] End-to-end tests with a small licensed/public-domain video fixture.
+See [docs/VIDEO-ANALYSIS-PIPELINE.md](docs/VIDEO-ANALYSIS-PIPELINE.md), [docs/SAMPLE-VIDEO-ANALYSIS.md](docs/SAMPLE-VIDEO-ANALYSIS.md), and [docs/VIDCLIP-3-ROADMAP.md](docs/VIDCLIP-3-ROADMAP.md).
 
 ## Design principles
 
-- **No mandatory AI:** core analysis and export must still work when every AI provider is unavailable.
-- **No surprise costs:** no paid fallback, metered service, or billing path.
+- **No mandatory AI:** core analysis and export must work without paid APIs.
+- **No surprise costs:** no paid fallback, metered service or billing path.
 - **No destructive edits:** source media is never overwritten.
-- **Explain uncertainty:** distinguish measured signals from semantic judgments.
+- **Explain uncertainty:** distinguish measured signals from heuristics and human review.
 - **Human approval:** exports are created locally; publishing remains user-controlled.
-- **Rights-aware:** only process and republish footage you own or are licensed/authorized to use. Downloading a video does not grant republication rights. No DRM circumvention.
-
-## Competitor research
-
-See [docs/COMPETITOR-RESEARCH.md](docs/COMPETITOR-RESEARCH.md) for the comparison of AutoClip and VideoHighlighter and the design decisions VidClip adopts.
+- **Rights-aware:** only process and republish footage you own or are licensed/authorized to use.
 
 ## License
 
