@@ -127,7 +127,7 @@ def detect_scene_changes(path: Path, duration: float, threshold: float = 0.35) -
     ], timeout=max(300, int(duration * 5)))
     if result.returncode:
         raise RuntimeError("FFmpeg scene analysis failed: " + result.stderr[-1400:])
-    values = [float(value) for value in re.findall(r"pts_time:([0-9]+(?:\\.[0-9]+)?)", result.stderr)]
+    values = [float(value) for value in re.findall(r"pts_time:([0-9]+(?:\.[0-9]+)?)", result.stderr)]
     return sorted(set(value for value in values if 0.0 <= value <= duration))
 
 
