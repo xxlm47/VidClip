@@ -4,14 +4,14 @@
 
 VidClip turns a long video you have permission to use into a shortlist of shorter moments. The first release is deliberately lightweight: Python standard library + FFmpeg/FFprobe. No AI account, paid API, database server, or local model is required.
 
-> **Status: early MVP (0.1.0-dev).** The baseline detector uses audio activity and silence boundaries. It does not understand speech meaning, detect jokes, verify story completeness, or predict views. Scores are technical ranking signals, not viral predictions.
+> **Status: VidClip 3.0 development branch.** The core remains an offline-first MVP; milestone work is being delivered incrementally and not every planned feature is implemented yet. The baseline detector uses audio activity and silence boundaries. It does not understand speech meaning, detect jokes, verify story completeness, or predict views. Scores are technical ranking signals, not viral predictions.
 
 ## Why VidClip
 
 - Android + Termux, including low-memory devices.
 - Offline fallback with no AI quota or billing dependency.
 - Transparent scoring: explain why a segment ranked highly and what the detector cannot know.
-- Defaults to **4 clips**, each **90–120 seconds**, with subtitles disabled. VidClip refuses to pad the quota with clips shorter than the requested minimum.
+- Defaults to **up to 6 clips**, each **90–120 seconds**, with a hard minimum of **60 seconds** and subtitles disabled. Fewer than six are returned when the source does not contain enough qualifying material. VidClip refuses to pad the quota with clips shorter than the requested minimum.
 - Local files stay local. No upload, telemetry, or account required by the core.
 - Optional transcription and semantic ranking can be added as separate providers later.
 
@@ -50,7 +50,7 @@ Analyze a downloaded video (replace the example path):
 python vidclip.py analyze ~/storage/shared/Download/your-video.mp4
 ```
 
-Default run: export exactly four clips, each 90–120 seconds, without subtitles:
+Default run: export up to six clips, each 90–120 seconds, without subtitles:
 
 ```bash
 python vidclip.py analyze ~/storage/shared/Download/your-video.mp4
@@ -59,10 +59,10 @@ python vidclip.py analyze ~/storage/shared/Download/your-video.mp4
 Override the defaults when needed:
 
 ```bash
-python vidclip.py analyze ~/storage/shared/Download/your-video.mp4 --clips 4 --min-duration 90 --max-duration 120 --subtitle-mode none
+python vidclip.py analyze ~/storage/shared/Download/your-video.mp4 --clips 6 --min-duration 90 --max-duration 120 --subtitle-mode none
 ```
 
-The source must contain at least 6 minutes of footage for four non-overlapping 90-second clips. If VidClip cannot find four qualifying moments, it stops with an explanation instead of exporting short filler clips.
+The source must contain enough footage for the requested non-overlapping clips. The default is up to six clips. Every exported clip must be at least 60 seconds; the default target is 90–120 seconds. If fewer than six moments qualify, VidClip exports fewer rather than creating short or padded filler clips.
 
 Create vertical clips:
 
@@ -132,8 +132,8 @@ See [docs/VIDEO-ANALYSIS-PIPELINE.md](docs/VIDEO-ANALYSIS-PIPELINE.md) and [docs
 - [x] Optional local Whisper.cpp transcription and per-clip caption export.
 - [x] Extract embedded text subtitle tracks; image-based subtitle tracks still need conversion or transcription.
 - [x] Silent-video input support with honest zero-score reporting.
-- [ ] Semantic highlight ranking: hook, payoff, story completeness, useful information, context.
-- [ ] Scene-change and motion signals as independent, explainable score components.
+- [ ] Stronger semantic highlight ranking: hook, payoff, story completeness, useful information, context.
+- [x] Optional scene-change timestamps as independent evidence (not semantic meaning).\n- [ ] Motion signals as independent, explainable score components.
 - [ ] Caption generation and editable subtitle files.
 - [ ] Safer vertical reframing; speaker/subject tracking as an optional heavier feature.
 - [ ] Local browser review dashboard and Android-friendly import workflow.
