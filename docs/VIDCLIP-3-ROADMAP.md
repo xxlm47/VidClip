@@ -40,6 +40,7 @@ Existing foundations:
 - [x] Detect repeated/near-duplicate transcript segments across different timestamps.
 
 Remaining work:
+- [ ] Validate the new evidence-window and story-first implementation with the full automated suite and targeted regressions.
 - [ ] Improve candidate generation/ranking so story importance can outweigh raw audio activity and important low-activity sections are not missed.
 - [ ] Ensure candidate coverage across the full source, including transitions between high-scoring windows.
 - [ ] Clamp every evidence timestamp to its final snapped/exported clip window; verify evidence text belongs to that window.
@@ -102,6 +103,16 @@ The following records what was actually checked on the supplied 1,029.155-second
 - Duplicate suppression removed 25 candidates at threshold 0.60. Several decisions are close to the threshold (0.601 and 0.615), and some compare overlapping windows with different boundaries. This warrants review against story-beat preservation; the supplied data alone does not prove each removal was wrong.
 - The audit therefore confirms that valid durations and in-window evidence for five clips do not establish coherent story arcs. Story-phase phrase counts are lexical indicators only; transcript recognition errors and sparse cue coverage can mislead them.
 - The user reports that the complete 57,849-byte report.json was supplied twice; the review-system preview truncated it, prompting split-file delivery. The intact file is available in the user's workspace at ~/workspace/your_files/vidclip_real_chrys/report.json, but that local path is not directly accessible from this GitHub review session. The six clip summaries and duplicate-removal list from the supplied remainder audit are recorded above; fields not independently inspected here remain unaudited.
+
+## Implementation update — evidence and story-first selection
+
+Code changes are now present on `feat/vidclip-3-exit-loop`:
+- Transcript evidence is rebuilt against each selected clip's final export boundaries. Evidence intervals are clipped to the window, and cues entirely outside it do not contribute to the score or evidence text.
+- Low-activity windows remain eligible for transcript-backed scoring instead of being discarded before transcript analysis. Windows with no active audio remain technically unscored.
+- When transcript cues overlap a candidate, selection and the importance threshold now weight story evidence at 75% and technical activity at 25%. Without transcript evidence, technical ranking remains in effect.
+- Regression tests were added for the 478-second evidence / 495–585-second clip defect, boundary clipping, quiet-window retention and transcript-led ranking.
+
+**Validation status:** tests have been added but have not yet been executed in this update. These changes are in progress, not a release gate pass. Android/Termux and real-video revalidation remain outstanding.
 
 ## Quality and release gates
 
