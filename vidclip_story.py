@@ -120,15 +120,41 @@ def score_transcript_window(start: float, end: float, cues: list[Cue]) -> dict:
     uncertainty = ("Lexical and timing heuristics only; they cannot verify that the story is complete or that the transcript is accurate."
                    if arc_parts < 3 else
                    "Setup/transition/payoff wording was detected; human review is still needed to confirm context and completeness.")
+    evidence_cues = []
+    for cue in inside:
+        overlap_start = max(start, cue.start)
+        overlap_end = min(end, cue.end)
+        if overlap_end <= overlap_start:
+            continue
+        evidence_cues.append({
+            "start": round(overlap_start, 3),
+            "end": round(overlap_end, 3),
+            "source_start": round(cue.start, 3),
+            "source_end": round(cue.end, 3),
+            "text": cue.text,
+        })
     return {"score": round(score, 1), "cue_count": len(inside), "signals": signals,
-            "evidence": excerpts, "evidence_text": text, "uncertainty": uncertainty, "reasons": reasons}
+            "evidence": excerpts, "evidence_text": text, "evidence_cues": evidence_cues,
+            "uncertainty": uncertainty, "reasons": reasons}
+
+def validate_candidate_evidence(candidate, cues: list[Cue]) -> dict:
+    """Rebuild evidence against the candidate's final export window.
+
+    Evidence intervals are clipped to the exported window, and only transcript
+    cues that overlap that window can contribute text or story signals.
+    """
+    result = score_transcript_window(candidate.start, candidate.end, cues)
+    for item in result.get("evidence_cues", []):
+        if not (candidate.start <= item["start"] < item["end"] <= candidate.end):
+            raise ValueError("Transcript evidence falls outside the final clip window.")
+    candidate.story_score = result["score"]
+    candidate.story_analysis = result
+    candidate.reasons.extend(r for r in result["reasons"] if r not in candidate.reasons)
+    return result
 
 def attach_transcript_scores(candidates, cues) -> None:
     for candidate in candidates:
-        result = score_transcript_window(candidate.start, candidate.end, cues)
-        candidate.story_score = result["score"]
-        candidate.story_analysis = result
-        candidate.reasons.extend(r for r in result["reasons"] if r not in candidate.reasons)
+        validate_candidate_evidence(candidate, cues)
 
 def transcript_similarity(a: str, b: str) -> float:
     """Blend token Jaccard and word-trigram overlap to catch paraphrase-adjacent repeats."""
