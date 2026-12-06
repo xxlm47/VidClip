@@ -21,12 +21,13 @@ from typing import List, Optional, Tuple
 import tempfile
 
 try:
-    from vidclip_story import attach_transcript_scores, parse_subtitles, is_near_duplicate
+    from vidclip_story import attach_transcript_scores, parse_subtitles, is_near_duplicate, validate_candidate_evidence
     from vidclip_subtitles import transcribe_with_whisper, write_clip_srt, burn_subtitles_filter, extract_embedded_subtitles
 except ImportError:
     attach_transcript_scores = None
     parse_subtitles = None
     is_near_duplicate = None
+    validate_candidate_evidence = None
     transcribe_with_whisper = write_clip_srt = burn_subtitles_filter = extract_embedded_subtitles = None
 
 try:
@@ -184,10 +185,12 @@ def make_candidates(regions: List[Tuple[float, float]], duration: float,
                 continue
             active = overlap_seconds(start, end, regions)
             ratio = min(1.0, active / actual)
-            if active < min(8.0, min_duration * 0.35) and not allow_silent:
-                continue
-            # Video-only candidates are deliberately unscored: do not invent an audio score.
-            if allow_silent and active <= 0.0:
+            # Keep quiet windows in the candidate pool. A timed transcript may
+            # contain a meaningful explanation even when audio activity is low.
+            # Without transcript evidence these windows retain a zero score and
+            # cannot pass the normal importance threshold.
+            # Video-only and fully silent windows remain explicitly unscored.
+            if (allow_silent or active <= 0.0) and active <= 0.0:
                 candidates.append(Candidate(start, end, 0.0, 0.0, 0.0,
                     ["no audio stream; video-only candidate requires manual review"]))
                 continue
@@ -218,7 +221,8 @@ def choose_non_overlapping(candidates: List[Candidate], count: int,
     # windows from the beginning when many candidates have similar scores.
     min_midpoint_gap = max(0.0, video_duration / max(1, count) * 0.75)
     ordered = sorted(candidates, key=lambda c: (
-        -(0.55 * c.score + 0.45 * c.story_score) if c.story_score > 0 else -c.score,
+        -(0.25 * c.score + 0.75 * c.story_score)
+        if (c.story_analysis or {}).get("cue_count", 0) > 0 else -c.score,
         c.start))
     for candidate in ordered:
         midpoint = (candidate.start + candidate.end) / 2.0
@@ -360,12 +364,14 @@ def analyze(args: argparse.Namespace) -> int:
         silences = detect_silence(source, args.noise_db, args.silence_duration, duration)
         regions = active_regions(silences, duration)
         if not regions:
-            raise RuntimeError("No active-audio regions detected. Try a different --noise-db value.")
+            print("No active-audio regions detected; retaining source-wide windows for transcript evidence.")
     else:
         print("Duration: {:.1f}s | no audio stream; creating unscored video-only candidates.".format(duration))
         regions = []
+    # Retain low-activity windows for possible transcript-led ranking.
+    # They stay technically unscored when they contain no active audio.
     candidates = make_candidates(regions, duration, args.min_duration, args.max_duration,
-                                 allow_silent=not has_audio)
+                                 allow_silent=True)
     scene_times = []
     if getattr(args, "scene_analysis", False):
         print("Analyzing scene changes (this adds a full video scan)...")
@@ -407,6 +413,11 @@ def analyze(args: argparse.Namespace) -> int:
         raise RuntimeError("Source is {:.1f}s; at least {:.0f}s is required to make even one eligible clip.".format(
             duration, args.min_duration))
     selected = choose_non_overlapping(candidates, args.clips, duration)
+    if transcript_cues and validate_candidate_evidence is not None:
+        # Rebuild evidence immediately before importance filtering/export so
+        # report evidence always corresponds to the final selected boundaries.
+        for item in selected:
+            validate_candidate_evidence(item, transcript_cues)
     if not selected:
         raise RuntimeError("No qualifying clips of at least {:.0f}s were found. Try another source or review the analysis settings.".format(
             args.min_duration))
@@ -416,8 +427,9 @@ def analyze(args: argparse.Namespace) -> int:
     # prediction; it prevents weak extra exports merely to hit a quota.
     ranked = []
     for item in selected:
-        importance = (0.55 * item.score + 0.45 * item.story_score
-                      if item.story_score > 0 else item.score)
+        has_transcript_evidence = (item.story_analysis or {}).get("cue_count", 0) > 0
+        importance = (0.25 * item.score + 0.75 * item.story_score
+                      if has_transcript_evidence else item.score)
         ranked.append((importance, item))
     selected = [item for importance, item in ranked
                 if importance >= args.min_importance]
