@@ -114,6 +114,50 @@ Code changes are now present on `feat/vidclip-3-exit-loop`:
 
 **Validation status:** tests have been added but have not yet been executed in this update. These changes are in progress, not a release gate pass. Android/Termux and real-video revalidation remain outstanding.
 
+**Local-only test note (Dec 5, 2026):** the automated suite for this implementation was executed locally on commit `cc18e9c` (35 tests passing). That commit and the preceding test-fix commit `82992f6` are local-only and have **not** been pushed to GitHub. The GitHub branch head remains `703ec09`, so the test execution above is not a validation of the GitHub branch head.
+
+## Real-video audit — integrated remote line (local-only candidate `cc18e9c`)
+
+This audit ran on Dec 5, 2026 against the same 1,029.155-second Chrys source and the same 45-cue Whisper-tiny transcript used for the earlier local-line run, so the two implementations are directly comparable. It was run on local-only commit `cc18e9c` (remote branch head `703ec09` plus local-only commits `82992f6` and `cc18e9c`). **Those two commits have not been pushed; this documentation update does not change the GitHub code branch.**
+
+Clip table (report.json vs FFprobe — all durations match exactly):
+
+| Clip | Window | Duration | Score | Story |
+| --- | --- | --- | --- | --- |
+| 01 | 0.00–90.00s | 90.00s | 85.9 | 31.2 |
+| 02 | 135.00–225.00s | 90.00s | 91.4 | 46.3 |
+| 03 | 270.00–390.00s | 120.00s | 80.0 | 42.0 |
+| 04 | 405.00–525.00s | 120.00s | 77.6 | 49.8 |
+| 05 | 630.00–720.00s | 90.00s | 93.3 | 42.1 |
+| 06 | 855.00–945.00s | 90.00s | 89.6 | 51.6 |
+
+All six pass the 6-clip maximum, the 60-second floor, and the 90–120-second target. All are 854×480 H.264 at 30 fps with AAC stereo 44.1 kHz, export QA valid. Total exported: 600s (local line: 544s). Windows are grid-aligned 90/120-second blocks — this line has no sentence-boundary snapping, so clips start and end mid-sentence.
+
+Findings:
+
+| Finding | Result |
+| --- | --- |
+| Exported clips | 6 |
+| Evidence intervals | 34/34 inside final boundaries |
+| Opening 0–45s | Fixed |
+| Gap 448–495s | Fixed |
+| Shooting sequence 525–630s | Still missed |
+| P1/P5 | Weaker |
+| Titles | Not ready for publication |
+
+- **Evidence-window validation: PASS.** All 34 evidence cues fall inside their clip windows; boundary cues are clipped to the window. The old Clip 4 payoff evidence at 478s is now inside this line's Clip 4 (405–525s). **Passing evidence-window validation does not establish editorial quality.**
+- **Previously missed sections: fixed.** The 448–495s confrontation stretch is fully covered (75s vs 29s in the local line) and the 0–45s opening is fully covered (85s vs 40s).
+- **The shooting, 525–630s: still missed.** Fight escalation, the gun, Chris running, and surveillance footage are in no clip in this line. The local line covered 495–585s of it. Transcript cues at 532–561s are heavily garbled, which likely sank that window's scores.
+- **P1 and P5: weaker.** P1 bio coverage 32s (local: 75s, cut off at 90s); P5 evidence coverage 31s (local: 83s). Total human-window coverage is effectively tied: 361s vs 365s for the local line — the distribution flipped, not the total.
+- **Story signal: same-to-weaker.** Story scores 31.2–51.6 (local: 34.9–59.3); payoff hits 0 in 5 of 6 clips, hook hits 0 in all 6. Still lexical-only, still audio-driven despite the 0.75 story ranking weight.
+- **Titles and hashtags: not ready for publication.** Clip 2 and Clip 4 titles are garbled Whisper corruption, all six titles are truncated mid-sentence, and hashtags are generic or wrong (#Education, #Money, #Really, #Bodycam on a GoFundMe tribute).
+- **Duplicate suppression: cannot be compared.** This line's report.json records no duplicate-detection section — no removals, no similarities, no candidate count. That is a reporting gap, not proof of a defect.
+- **Playback:** frame check only (18 sampled frames, all real varied footage, no black/frozen frames). No clip was watched end-to-end; pacing and coherence within each window are not established.
+
+**Verdict:** this line fixes exactly what it was built to fix (evidence outside boundaries) and two coverage gaps, but trades them for a bigger editorial miss (the shooting) and weaker P1/P5 coverage. It does not improve the exported clips overall. The next fix should target the 525–630s miss: windows with garbled/noisy transcript should not score to zero when audio is active and surrounding context is the climax. That fix, like the others, needs a regression test and a fresh real-video check before it is claimed.
+
+The two implementations remain divergent and are preserved for comparison. No code from the local-only commits has been pushed by this update, and no merge has been attempted.
+
 ## Quality and release gates
 
 Before a milestone is called complete:
@@ -131,6 +175,8 @@ Before a milestone is called complete:
 ## Current release decision
 
 **Not release-ready. Keep PR #5 in draft.** Duration and codec checks pass, but story selection, evidence timestamp correctness, publishing metadata, vertical output, complete report audit, full playback review and Android/Termux validation remain open.
+
+The Dec 5, 2026 real-video audit of the local-only integrated remote line (`cc18e9c`) does not change this decision: it passes evidence-window validation (34/34 cues inside) but misses the 525–630s shooting sequence, weakens P1/P5 coverage, and its titles are not ready for publication. Passing evidence-window validation does not establish editorial quality.
 
 ## Rights, safety and editorial standards
 
