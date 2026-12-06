@@ -32,5 +32,26 @@ class TranscriptAnalysisTests(unittest.TestCase):
         self.assertEqual(cues[0].text, "Look at this")
         self.assertAlmostEqual(cues[0].end, 2.5)
 
+
+    def test_story_evidence_includes_arc_and_uncertainty(self):
+        cues = [
+            vidclip_story.Cue(0, 4, "What happened here? Watch what happens next."),
+            vidclip_story.Cue(5, 25, "The officers explain the situation and show the evidence."),
+            vidclip_story.Cue(26, 50, "But then the witness revealed what really happened."),
+            vidclip_story.Cue(51, 80, "In the end, the court reached a decision."),
+        ]
+        result = vidclip_story.score_transcript_window(0, 80, cues)
+        self.assertGreaterEqual(result["signals"]["story_arc_signals"], 2)
+        self.assertTrue(result["evidence"])
+        self.assertIn("uncertainty", result)
+        self.assertIn("evidence_text", result)
+
+    def test_near_duplicate_story_detection(self):
+        first = "The officers found evidence inside the vehicle and explained the arrest."
+        second = "The officers found evidence inside the vehicle and explained the arrest again."
+        unrelated = "A cooking recipe explains how to prepare vegetables for dinner."
+        self.assertTrue(vidclip_story.is_near_duplicate(first, second))
+        self.assertFalse(vidclip_story.is_near_duplicate(first, unrelated))
+
 if __name__ == "__main__":
     unittest.main()
