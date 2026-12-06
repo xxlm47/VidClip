@@ -21,11 +21,12 @@ from typing import List, Optional, Tuple
 import tempfile
 
 try:
-    from vidclip_story import attach_transcript_scores, parse_subtitles
+    from vidclip_story import attach_transcript_scores, parse_subtitles, is_near_duplicate
     from vidclip_subtitles import transcribe_with_whisper, write_clip_srt, burn_subtitles_filter, extract_embedded_subtitles
 except ImportError:
     attach_transcript_scores = None
     parse_subtitles = None
+    is_near_duplicate = None
     transcribe_with_whisper = write_clip_srt = burn_subtitles_filter = extract_embedded_subtitles = None
 
 try:
@@ -230,7 +231,18 @@ def choose_non_overlapping(candidates: List[Candidate], count: int,
             / max(1.0, min(candidate.duration, old.duration)) <= overlap_limit
             for old in chosen
         )
-        if separated and no_heavy_overlap:
+        # Transcript similarity is independent of timestamp overlap: two
+        # different sections can repeat the same story or anecdote.
+        distinct_story = True
+        if is_near_duplicate is not None and candidate.story_score > 0:
+            distinct_story = all(
+                not is_near_duplicate(
+                    (candidate.story_analysis or {}).get("evidence_text", ""),
+                    (old.story_analysis or {}).get("evidence_text", ""),
+                )
+                for old in chosen if old.story_score > 0
+            )
+        if separated and no_heavy_overlap and distinct_story:
             chosen.append(candidate)
             if len(chosen) >= count:
                 break
