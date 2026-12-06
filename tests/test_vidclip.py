@@ -7,14 +7,15 @@ import vidclip
 
 
 class VidClipBaselineTests(unittest.TestCase):
-    def test_long_form_defaults_are_four_90_to_120_second_clips_without_subtitles(self):
+    def test_defaults_are_six_clips_90_to_120_seconds_without_subtitles(self):
         args = vidclip.build_parser().parse_args(["analyze", "input.mp4"])
-        self.assertEqual(args.clips, 4)
+        self.assertEqual(args.clips, 6)
         self.assertEqual(args.min_duration, 90.0)
+        self.assertEqual(args.min_importance, 35.0)
         self.assertEqual(args.max_duration, 120.0)
         self.assertEqual(args.subtitle_mode, "none")
 
-    def test_long_form_candidates_respect_90_second_minimum(self):
+    def test_candidates_respect_90_second_default_minimum(self):
         candidates = vidclip.make_candidates([(0.0, 600.0)], 600.0, 90.0, 120.0)
         self.assertTrue(candidates)
         self.assertTrue(all(90.0 <= item.duration <= 120.0 for item in candidates))
@@ -29,6 +30,35 @@ class VidClipBaselineTests(unittest.TestCase):
         with patch.object(vidclip, "run", return_value=fake):
             with self.assertRaisesRegex(RuntimeError, "shorter than the required 90.0s minimum"):
                 vidclip.validate_export("clip.mp4", 120.0, False, minimum_duration=90.0)
+
+
+    def test_hard_minimum_is_60_seconds(self):
+        with self.assertRaises(SystemExit):
+            vidclip.build_parser().parse_args([
+                "analyze", "input.mp4", "--min-duration", "59"
+            ])
+
+    def test_clip_count_cannot_exceed_six(self):
+        with self.assertRaises(SystemExit):
+            vidclip.build_parser().parse_args([
+                "analyze", "input.mp4", "--clips", "7"
+            ])
+
+    def test_adaptive_selection_can_return_fewer_than_six(self):
+        candidates = [
+            vidclip.Candidate(0, 90, 80, .89, 90, []),
+            vidclip.Candidate(120, 210, 5, .05, 8, []),
+            vidclip.Candidate(240, 330, 70, .78, 72, []),
+        ]
+        selected = vidclip.choose_non_overlapping(candidates, 6, 400)
+        qualified = [item for item in selected if item.score >= 35]
+        self.assertEqual(len(qualified), 2)
+
+    def test_scene_evidence_is_recorded_without_changing_audio_score(self):
+        candidate = vidclip.Candidate(0, 90, 60, .67, 75, [])
+        vidclip.attach_scene_evidence([candidate], [10.0, 25.0, 91.0])
+        self.assertEqual(candidate.scene_changes, 2)
+        self.assertEqual(candidate.score, 75)
 
     def test_active_regions_are_complement_of_silence(self):
         regions = vidclip.active_regions([(2.0, 3.0), (5.0, 6.0)], 8.0)
