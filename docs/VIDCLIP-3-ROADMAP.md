@@ -23,8 +23,10 @@ This roadmap tracks the approved Exit the Loop production-tool scope. A checkbox
 - [x] Add optional FFmpeg scene-change analysis.
 - [x] Record scene evidence separately; do not describe scene changes as semantic understanding.
 - [x] Add unit coverage for the duration and clip-count rules.
+- [x] Linux real-video export and FFprobe audit completed on the supplied 17:09 source (six exports, each at least 90 seconds).
 - [ ] Run the complete test suite in a clean Android/Termux environment.
 - [ ] Run an end-to-end render test against a licensed/public-domain fixture.
+- [ ] Validate a vertical 9:16 export preset on real output.
 
 ## Milestone 2 — Transcript and story-aware ranking
 
@@ -33,31 +35,36 @@ Existing foundations:
 - [x] Support optional local whisper.cpp transcription when the user supplies a model.
 - [x] Calculate transparent lexical signals for transcript coverage, word density, hook/payoff phrases and punctuation.
 - [x] Preserve technical and transcript scores separately in reports.
+- [x] Add sentence-boundary snapping and recompute technical/story evidence after snapping (verified in supplied real-run log).
+- [x] Add transcript evidence excerpts and uncertainty notes to transcript-backed ranking decisions.
+- [x] Detect repeated/near-duplicate transcript segments across different timestamps.
 
 Remaining work:
-- [ ] Improve transcript segmentation so candidate boundaries align with complete sentences and speaker turns.
-- [x] Add transparent story-structure heuristics for setup, development, payoff and conclusion (lexical evidence only).
-- [x] Detect repeated/near-duplicate transcript segments across different timestamps.
+- [ ] Improve candidate generation/ranking so story importance can outweigh raw audio activity and important low-activity sections are not missed.
+- [ ] Ensure candidate coverage across the full source, including transitions between high-scoring windows.
+- [ ] Clamp every evidence timestamp to its final snapped/exported clip window; verify evidence text belongs to that window.
+- [ ] Audit duplicate comparisons for same-start/different-end candidates and avoid dropping distinct story beats.
 - [ ] Add optional local semantic model integration with no mandatory model download or API.
-- [x] Add transcript evidence excerpts and uncertainty notes to transcript-backed ranking decisions.
 - [ ] Make silent-video candidates reviewable without pretending they have audio evidence.
 
 ## Milestone 3 — Commentary and publishing package
 
+- [ ] Generate complete, readable clip-specific titles from verified in-window evidence.
+- [ ] Generate relevant hashtags from the actual clip topic; filter transcript recognition noise and unrelated tags.
+- [ ] Add metadata quality gates for truncated titles, malformed text, unsupported names/dates and generic tags.
 - [ ] Generate multiple opening-hook drafts grounded in transcript evidence.
 - [ ] Generate narration/commentary drafts that clearly separate source facts from editorial framing.
 - [ ] Add optional local text-to-speech provider support.
 - [ ] Support user-recorded voiceover and simple audio alignment.
-- [ ] Improve title, caption and hashtag generation; never invent names, dates or case outcomes.
 - [ ] Add source URLs/attribution fields and a fact-check checklist.
 - [ ] Add reusable Exit the Loop branding presets.
 
 ## Milestone 4 — Editing and review
 
-- [ ] Generate branded cover images and editable headline text.
+- [ ] Export a TikTok-ready 9:16 version with safe reframing; current supplied real-run exports were 854×480 landscape.
 - [ ] Add optional subject-aware vertical reframing; retain safe center-crop fallback.
 - [ ] Add optional audio normalization and narration ducking.
-- [ ] Keep subtitles optional and off by default.
+- [ ] Keep generated subtitles optional and off by default; source-burned text cannot be removed by disabling generated subtitles.
 - [ ] Build a lightweight local review interface for preview, keep/reject and export.
 - [ ] Add safe job queueing, resume/retry, and temporary-file cleanup.
 - [ ] Add batch processing with resource limits suitable for Android devices.
@@ -69,6 +76,23 @@ Remaining work:
 - [ ] Recommend future experiments from observed results, not unsupported virality predictions.
 - [ ] Export a weekly production/performance report.
 
+## Supplied real-video validation record
+
+The following records what was actually checked on the supplied 1,029.155-second source. It is validation evidence, not a claim that the release is ready.
+
+- Automated suite: 59 tests reported passing in the supplied test output.
+- Transcript-to-export integration: passed using real project modules and a synthetic 180-second fixture; this is not Android testing.
+- Real-video Linux CLI run: six clips selected; snapped boundaries and post-snap technical/story rescoring reported for 12 candidates.
+- FFprobe audit: all six MP4s were H.264 video + AAC audio, 854×480 at 30 fps, stereo 44.1 kHz, and at least 90 seconds long.
+- Actual durations: 92.7667, 90.8663, 90.4660, 90.0000, 90.0000, and 90.0000 seconds.
+- Visual review: all six files were supplied; sampled frames were inspected. This is not equivalent to full playback review of every clip.
+- Human-editor comparison identified missed opening context (0–45 seconds) and a significant story segment (448–495 seconds). Clip 2 was a new selection needing editorial judgment.
+- A reported payoff evidence timestamp at 478 seconds fell outside clip 4's exported 495–585 second window. Evidence-window correctness must be fixed and regression-tested.
+- Supplied title/hashtag output contained truncated titles, garbled wording and weak/unrelated tags. Publishing metadata is not acceptable for release.
+- Supplied exports were landscape 854×480, not vertical 9:16.
+- Android/Termux validation was not performed. The real-run log also reported that copying to Android shared storage was skipped because storage permission was not configured.
+- The supplied report.json arrived truncated in chat, so the complete six-clip metadata records and all report/export consistency checks could not be independently audited.
+
 ## Quality and release gates
 
 Before a milestone is called complete:
@@ -79,6 +103,13 @@ Before a milestone is called complete:
 5. Errors are actionable and do not destroy source media.
 6. Reports distinguish measured evidence, heuristics and human review.
 7. A real media fixture validates the export path when relevant.
+8. Final report boundaries, durations, evidence timestamps and evidence text match the exported files.
+9. Publishing titles and hashtags pass content-quality checks.
+10. Full playback review and Android/Termux testing are recorded separately from Linux/synthetic tests.
+
+## Current release decision
+
+**Not release-ready. Keep PR #5 in draft.** Duration and codec checks pass, but story selection, evidence timestamp correctness, publishing metadata, vertical output, complete report audit, full playback review and Android/Termux validation remain open.
 
 ## Rights, safety and editorial standards
 
