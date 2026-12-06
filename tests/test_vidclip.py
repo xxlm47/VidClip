@@ -36,8 +36,8 @@ class VidClipBaselineTests(unittest.TestCase):
         args = vidclip.build_parser().parse_args([
             "analyze", "input.mp4", "--min-duration", "59"
         ])
-        with patch.object(vidclip.Path, "is_file", return_value=True), \\
-             patch.object(vidclip, "require_tools"), \\
+        with patch.object(vidclip.Path, "is_file", return_value=True), \
+             patch.object(vidclip, "require_tools"), \
              patch.object(vidclip, "probe", return_value={
                  "duration": 180.0, "has_audio": False, "streams": []
              }):
@@ -70,7 +70,7 @@ class VidClipBaselineTests(unittest.TestCase):
     def test_scene_change_parser_reads_decimal_timestamps(self):
         fake = subprocess.CompletedProcess(
             args=["ffmpeg"], returncode=0, stdout="",
-            stderr="pts_time:1.25\\npts_time:12.5\\n"
+            stderr="pts_time:1.25\npts_time:12.5\n"
         )
         with patch.object(vidclip, "run", return_value=fake):
             self.assertEqual(
