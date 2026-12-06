@@ -191,8 +191,10 @@ def make_candidates(regions: List[Tuple[float, float]], duration: float,
             # cannot pass the normal importance threshold.
             # Video-only and fully silent windows remain explicitly unscored.
             if (allow_silent or active <= 0.0) and active <= 0.0:
-                candidates.append(Candidate(start, end, 0.0, 0.0, 0.0,
-                    ["no audio stream; video-only candidate requires manual review"]))
+                label = ("no audio stream; video-only candidate requires manual review"
+                         if not regions else
+                         "no active audio in this window; transcript/manual review required")
+                candidates.append(Candidate(start, end, 0.0, 0.0, 0.0, [label]))
                 continue
             # Technical ranking only. Prefer meaningful active coverage, while
             # mildly preferring compact moments over padding long clips.
