@@ -63,6 +63,7 @@ class TranscriptAnalysisTests(unittest.TestCase):
         self.assertEqual(len(result["evidence_cues"]), 2)
         self.assertEqual(result["evidence_cues"][0]["start"], 500.0)
         self.assertEqual(result["evidence_cues"][1]["end"], 585.0)
+        self.assertNotIn("source_start", result["evidence_cues"][0])
         for evidence in result["evidence_cues"]:
             self.assertGreaterEqual(evidence["start"], 495.0)
             self.assertLessEqual(evidence["end"], 585.0)
