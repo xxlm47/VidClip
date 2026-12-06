@@ -36,10 +36,10 @@ Existing foundations:
 
 Remaining work:
 - [ ] Improve transcript segmentation so candidate boundaries align with complete sentences and speaker turns.
-- [ ] Add story-structure heuristics for setup, development, payoff and conclusion.
-- [ ] Detect repeated/near-duplicate story segments more robustly.
+- [x] Add transparent story-structure heuristics for setup, development, payoff and conclusion (lexical evidence only).
+- [x] Detect repeated/near-duplicate transcript segments across different timestamps.
 - [ ] Add optional local semantic model integration with no mandatory model download or API.
-- [ ] Add evidence excerpts and uncertainty notes to every ranking decision.
+- [x] Add transcript evidence excerpts and uncertainty notes to transcript-backed ranking decisions.
 - [ ] Make silent-video candidates reviewable without pretending they have audio evidence.
 
 ## Milestone 3 — Commentary and publishing package
