@@ -91,7 +91,17 @@ The following records what was actually checked on the supplied 1,029.155-second
 - Supplied title/hashtag output contained truncated titles, garbled wording and weak/unrelated tags. Publishing metadata is not acceptable for release.
 - Supplied exports were landscape 854×480, not vertical 9:16.
 - Android/Termux validation was not performed. The real-run log also reported that copying to Android shared storage was skipped because storage permission was not configured.
-- The supplied report.json arrived truncated in chat, so the complete six-clip metadata records and all report/export consistency checks could not be independently audited.
+- A subsequent per-clip report audit was supplied for all six clips. Reported clip windows/durations: 01 45.00–137.76 (92.76s), 02 224.14–315.00 (90.86s), 03 357.89–448.34 (90.45s), 04 495.00–585.00 (90.00s), 05 675.00–765.00 (90.00s), 06 855.00–945.00 (90.00s). These agree with the earlier FFprobe durations to rounding.
+- Evidence-window audit: clips 1, 2, 3, 5 and 6 have reported evidence timestamps inside their windows. Clip 4 has payoff and hook/payoff evidence at 478.0s, outside its 495.0–585.0s export. This is a confirmed report defect and release blocker.
+- Clip 1 story score is 36.7; only setup is detected (1/4 phases), with four overlapping transcript cues and thin evidence. It is flagged for review.
+- Clip 2 story score is 59.3, but the supplied evidence excerpt contains garbled recognition text ("尓ty"); no development phrase was found. The report repeats one timestamp for setup/payoff/hook-payoff evidence, so phase labels should not be mistaken for independently verified story beats.
+- Clip 3 story score falls from 51.3 to 46.3 after snapping. Its report says phase order is not setup → development → payoff → conclusion, and only three transcript cues overlap the window. The supplied excerpt contains recognition noise.
+- Clip 4 story score is 34.9 and has no in-window story evidence in the supplied audit.
+- Clip 5 story score is 41.3; setup and development were not detected.
+- Clip 6 story score is 53.9; setup is not detected and phase order is reported out of order.
+- Duplicate suppression removed 25 candidates at threshold 0.60. Several decisions are close to the threshold (0.601 and 0.615), and some compare overlapping windows with different boundaries. This warrants review against story-beat preservation; the supplied data alone does not prove each removal was wrong.
+- The audit therefore confirms that valid durations and in-window evidence for five clips do not establish coherent story arcs. Story-phase phrase counts are lexical indicators only; transcript recognition errors and sparse cue coverage can mislead them.
+- The initial report excerpt was truncated, but the later supplied remainder audit provides the six clip summaries and duplicate-removal list described above. The complete raw JSON document was not supplied as one intact file, so unshown fields remain unaudited.
 
 ## Quality and release gates
 
