@@ -122,9 +122,17 @@ class VidClipBaselineTests(unittest.TestCase):
         technical_winner = vidclip.Candidate(0, 30, 25, .83, 80, [])
         story_winner = vidclip.Candidate(60, 90, 20, .67, 80, [])
         story_winner.story_score = 100
+        story_winner.story_analysis = {"cue_count": 3, "evidence_text": "A distinct story arc."}
         selected = vidclip.choose_non_overlapping(
             [technical_winner, story_winner], 1, 100.0)
         self.assertEqual(selected[0].start, 60)
+
+    def test_quiet_windows_remain_available_for_transcript_scoring(self):
+        candidates = vidclip.make_candidates([], 240.0, 90.0, 120.0, allow_silent=True)
+        self.assertTrue(candidates)
+        self.assertTrue(all(candidate.score == 0.0 for candidate in candidates))
+        self.assertTrue(any("no active audio" in reason
+                            for candidate in candidates for reason in candidate.reasons))
 
     def test_silence_only_input_has_no_active_regions(self):
         self.assertEqual(vidclip.active_regions([(0.0, 20.0)], 20.0), [])
