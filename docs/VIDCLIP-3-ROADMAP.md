@@ -101,7 +101,7 @@ The following records what was actually checked on the supplied 1,029.155-second
 - Clip 6 story score is 53.9; setup is not detected and phase order is reported out of order.
 - Duplicate suppression removed 25 candidates at threshold 0.60. Several decisions are close to the threshold (0.601 and 0.615), and some compare overlapping windows with different boundaries. This warrants review against story-beat preservation; the supplied data alone does not prove each removal was wrong.
 - The audit therefore confirms that valid durations and in-window evidence for five clips do not establish coherent story arcs. Story-phase phrase counts are lexical indicators only; transcript recognition errors and sparse cue coverage can mislead them.
-- The initial report excerpt was truncated, but the later supplied remainder audit provides the six clip summaries and duplicate-removal list described above. The complete raw JSON document was not supplied as one intact file, so unshown fields remain unaudited.
+- The user reports that the complete 57,849-byte report.json was supplied twice; the review-system preview truncated it, prompting split-file delivery. The intact file is available in the user's workspace at ~/workspace/your_files/vidclip_real_chrys/report.json, but that local path is not directly accessible from this GitHub review session. The six clip summaries and duplicate-removal list from the supplied remainder audit are recorded above; fields not independently inspected here remain unaudited.
 
 ## Quality and release gates
 
