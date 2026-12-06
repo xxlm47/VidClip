@@ -7,14 +7,15 @@ import vidclip
 
 
 class VidClipBaselineTests(unittest.TestCase):
-    def test_long_form_defaults_are_four_90_to_120_second_clips_without_subtitles(self):
+    def test_defaults_are_six_clips_90_to_120_seconds_without_subtitles(self):
         args = vidclip.build_parser().parse_args(["analyze", "input.mp4"])
-        self.assertEqual(args.clips, 4)
+        self.assertEqual(args.clips, 6)
         self.assertEqual(args.min_duration, 90.0)
+        self.assertEqual(args.min_importance, 35.0)
         self.assertEqual(args.max_duration, 120.0)
         self.assertEqual(args.subtitle_mode, "none")
 
-    def test_long_form_candidates_respect_90_second_minimum(self):
+    def test_candidates_respect_90_second_default_minimum(self):
         candidates = vidclip.make_candidates([(0.0, 600.0)], 600.0, 90.0, 120.0)
         self.assertTrue(candidates)
         self.assertTrue(all(90.0 <= item.duration <= 120.0 for item in candidates))
@@ -29,6 +30,53 @@ class VidClipBaselineTests(unittest.TestCase):
         with patch.object(vidclip, "run", return_value=fake):
             with self.assertRaisesRegex(RuntimeError, "shorter than the required 90.0s minimum"):
                 vidclip.validate_export("clip.mp4", 120.0, False, minimum_duration=90.0)
+
+
+    def test_hard_minimum_rejects_59_seconds(self):
+        args = vidclip.build_parser().parse_args([
+            "analyze", "input.mp4", "--min-duration", "59"
+        ])
+        with patch.object(vidclip.Path, "is_file", return_value=True), \
+             patch.object(vidclip, "require_tools"), \
+             patch.object(vidclip, "probe", return_value={
+                 "duration": 180.0, "has_audio": False, "streams": []
+             }):
+            with self.assertRaisesRegex(RuntimeError, "at least 60 seconds"):
+                vidclip.analyze(args)
+
+    def test_clip_count_cannot_exceed_six(self):
+        with patch("sys.argv", [
+            "vidclip", "analyze", "input.mp4", "--clips", "7"
+        ]):
+            with self.assertRaises(SystemExit):
+                vidclip.main()
+
+    def test_adaptive_selection_can_return_fewer_than_six(self):
+        candidates = [
+            vidclip.Candidate(0, 90, 80, .89, 90, []),
+            vidclip.Candidate(120, 210, 5, .05, 8, []),
+            vidclip.Candidate(240, 330, 70, .78, 72, []),
+        ]
+        selected = vidclip.choose_non_overlapping(candidates, 6, 400)
+        qualified = [item for item in selected if item.score >= 35]
+        self.assertEqual(len(qualified), 2)
+
+    def test_scene_evidence_is_recorded_without_changing_audio_score(self):
+        candidate = vidclip.Candidate(0, 90, 60, .67, 75, [])
+        vidclip.attach_scene_evidence([candidate], [10.0, 25.0, 91.0])
+        self.assertEqual(candidate.scene_changes, 2)
+        self.assertEqual(candidate.score, 75)
+
+    def test_scene_change_parser_reads_decimal_timestamps(self):
+        fake = subprocess.CompletedProcess(
+            args=["ffmpeg"], returncode=0, stdout="",
+            stderr="pts_time:1.25\npts_time:12.5\n"
+        )
+        with patch.object(vidclip, "run", return_value=fake):
+            self.assertEqual(
+                vidclip.detect_scene_changes(vidclip.Path("video.mp4"), 20.0),
+                [1.25, 12.5]
+            )
 
     def test_active_regions_are_complement_of_silence(self):
         regions = vidclip.active_regions([(2.0, 3.0), (5.0, 6.0)], 8.0)
@@ -74,16 +122,24 @@ class VidClipBaselineTests(unittest.TestCase):
         technical_winner = vidclip.Candidate(0, 30, 25, .83, 80, [])
         story_winner = vidclip.Candidate(60, 90, 20, .67, 80, [])
         story_winner.story_score = 100
+        story_winner.story_analysis = {"cue_count": 3, "evidence_text": "A distinct story arc."}
         selected = vidclip.choose_non_overlapping(
             [technical_winner, story_winner], 1, 100.0)
         self.assertEqual(selected[0].start, 60)
+
+    def test_quiet_windows_remain_available_for_transcript_scoring(self):
+        candidates = vidclip.make_candidates([], 240.0, 90.0, 120.0, allow_silent=True)
+        self.assertTrue(candidates)
+        self.assertTrue(all(candidate.score == 0.0 for candidate in candidates))
+        self.assertTrue(any("no active audio" in reason
+                            for candidate in candidates for reason in candidate.reasons))
 
     def test_silence_only_input_has_no_active_regions(self):
         self.assertEqual(vidclip.active_regions([(0.0, 20.0)], 20.0), [])
 
     def test_silent_video_candidates_are_unscored_not_discarded(self):
         candidates = vidclip.make_candidates(
-            [], 90.0, 15.0, 60.0, allow_silent=True)
+            [], 90.0, 15.0, 60.0, allow_silent=True, audio_available=False)
         self.assertTrue(candidates)
         self.assertTrue(all(candidate.score == 0.0 for candidate in candidates))
         self.assertTrue(all(candidate.active_ratio == 0.0 for candidate in candidates))
