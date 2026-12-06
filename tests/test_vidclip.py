@@ -45,10 +45,11 @@ class VidClipBaselineTests(unittest.TestCase):
                 vidclip.analyze(args)
 
     def test_clip_count_cannot_exceed_six(self):
-        with self.assertRaises(SystemExit):
-            vidclip.build_parser().parse_args([
-                "analyze", "input.mp4", "--clips", "7"
-            ])
+        with patch("sys.argv", [
+            "vidclip", "analyze", "input.mp4", "--clips", "7"
+        ]):
+            with self.assertRaises(SystemExit):
+                vidclip.main()
 
     def test_adaptive_selection_can_return_fewer_than_six(self):
         candidates = [
@@ -65,6 +66,17 @@ class VidClipBaselineTests(unittest.TestCase):
         vidclip.attach_scene_evidence([candidate], [10.0, 25.0, 91.0])
         self.assertEqual(candidate.scene_changes, 2)
         self.assertEqual(candidate.score, 75)
+
+    def test_scene_change_parser_reads_decimal_timestamps(self):
+        fake = subprocess.CompletedProcess(
+            args=["ffmpeg"], returncode=0, stdout="",
+            stderr="pts_time:1.25\\npts_time:12.5\\n"
+        )
+        with patch.object(vidclip, "run", return_value=fake):
+            self.assertEqual(
+                vidclip.detect_scene_changes(vidclip.Path("video.mp4"), 20.0),
+                [1.25, 12.5]
+            )
 
     def test_active_regions_are_complement_of_silence(self):
         regions = vidclip.active_regions([(2.0, 3.0), (5.0, 6.0)], 8.0)
