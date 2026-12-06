@@ -53,5 +53,31 @@ class TranscriptAnalysisTests(unittest.TestCase):
         self.assertTrue(vidclip_story.is_near_duplicate(first, second))
         self.assertFalse(vidclip_story.is_near_duplicate(first, unrelated))
 
+    def test_evidence_intervals_are_clipped_to_final_window(self):
+        cues = [
+            vidclip_story.Cue(478.0, 482.0, "Payoff happened before the clip."),
+            vidclip_story.Cue(500.0, 504.0, "The in-window evidence."),
+            vidclip_story.Cue(584.0, 590.0, "The cue continues after the clip."),
+        ]
+        result = vidclip_story.score_transcript_window(495.0, 585.0, cues)
+        self.assertEqual(len(result["evidence_cues"]), 2)
+        self.assertEqual(result["evidence_cues"][0]["start"], 500.0)
+        self.assertEqual(result["evidence_cues"][1]["end"], 585.0)
+        for evidence in result["evidence_cues"]:
+            self.assertGreaterEqual(evidence["start"], 495.0)
+            self.assertLessEqual(evidence["end"], 585.0)
+
+    def test_final_window_validation_drops_outside_evidence(self):
+        from types import SimpleNamespace
+        candidate = SimpleNamespace(start=495.0, end=585.0, story_score=0.0,
+                                     story_analysis=None, reasons=[])
+        cues = [
+            vidclip_story.Cue(478.0, 482.0, "Outside payoff."),
+            vidclip_story.Cue(510.0, 515.0, "Inside setup."),
+        ]
+        result = vidclip_story.validate_candidate_evidence(candidate, cues)
+        self.assertEqual(candidate.story_score, result["score"])
+        self.assertEqual([e["text"] for e in result["evidence_cues"]], ["Inside setup."])
+
 if __name__ == "__main__":
     unittest.main()
