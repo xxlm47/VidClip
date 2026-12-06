@@ -127,7 +127,7 @@ Every exported clip is checked for readable media, duration, video stream, and e
 
 See [docs/VIDEO-ANALYSIS-PIPELINE.md](docs/VIDEO-ANALYSIS-PIPELINE.md) and [docs/SAMPLE-VIDEO-ANALYSIS.md](docs/SAMPLE-VIDEO-ANALYSIS.md).
 
-## Planned upgrades
+## VidClip 3.0 development roadmap\n\nSee [docs/VIDCLIP-3-ROADMAP.md](docs/VIDCLIP-3-ROADMAP.md) for milestone status, remaining work, and release gates.\n\n## Planned upgrades
 
 - [x] Optional local Whisper.cpp transcription and per-clip caption export.
 - [x] Extract embedded text subtitle tracks; image-based subtitle tracks still need conversion or transcription.
