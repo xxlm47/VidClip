@@ -389,9 +389,24 @@ def analyze(args: argparse.Namespace) -> int:
     if not selected:
         raise RuntimeError("No qualifying clips of at least {:.0f}s were found. Try another source or review the analysis settings.".format(
             args.min_duration))
+
+    # Adaptive publishing count: request up to six, but retain only clips that
+    # clear a transparent technical/story-evidence floor. This is not a virality
+    # prediction; it prevents weak extra exports merely to hit a quota.
+    ranked = []
+    for item in selected:
+        importance = (0.55 * item.score + 0.45 * item.story_score
+                      if item.story_score > 0 else item.score)
+        ranked.append((importance, item))
+    selected = [item for importance, item in ranked
+                if importance >= args.min_importance]
+    if not selected:
+        raise RuntimeError("No clips cleared the importance threshold ({:.1f}). Lower --min-importance or review the source.".format(
+            args.min_importance))
+    print("Selected {} clip(s), up to {} maximum; importance threshold {:.1f}/100.".format(
+        len(selected), args.clips, args.min_importance))
     if len(selected) < args.clips:
-        print("Note: found {} worthwhile clip(s), fewer than the requested maximum of {}. No filler clips will be created.".format(
-            len(selected), args.clips))
+        print("Fewer clips qualified. VidClip will not add weak or filler clips.")
     too_short = [item for item in selected if item.duration + 0.01 < args.min_duration]
     if too_short:
         raise RuntimeError("Internal selection safety check stopped export: a selected clip was shorter than {:.1f}s.".format(
@@ -453,7 +468,8 @@ def analyze(args: argparse.Namespace) -> int:
                        "subtitle_mode": getattr(args, "subtitle_mode", "sidecar")},
         "review_required": True,
         "settings": {"noise_db": args.noise_db, "silence_duration": args.silence_duration,
-                     "min_duration": args.min_duration, "max_duration": args.max_duration,
+                     "min_duration": args.min_duration, "max_duration": args.max_duration, "max_clips": args.clips,
+                     "min_importance": args.min_importance,
                      "aspect": args.aspect, "scene_analysis": bool(scene_times),
                      "scene_change_count": len(scene_times)},
         "clips": report_items
@@ -497,8 +513,9 @@ def build_parser() -> argparse.ArgumentParser:
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("analyze", help="analyze a video and export ranked clips")
     p.add_argument("input", help="path to a local video file")
-    p.add_argument("--clips", type=int, default=4, help="number of non-overlapping clips (default: 4)")
+    p.add_argument("--clips", type=int, default=6, help="maximum number of non-overlapping clips (default: 6; adaptive selection may return fewer)")
     p.add_argument("--min-duration", type=float, default=90.0, help="minimum clip length; hard floor is 60 seconds (default: 90)")
+    p.add_argument("--min-importance", type=float, default=35.0, help="minimum technical/story evidence score (0-100) for an exported clip; this is not a virality prediction (default: 35)")
     p.add_argument("--max-duration", type=float, default=120.0, help="maximum clip length; hard limit 120 seconds")
     p.add_argument("--scene-analysis", action="store_true", help="add optional FFmpeg scene-change evidence (extra full video scan)")
     p.add_argument("--noise-db", type=float, default=-32.0, help="silence threshold in dB (default: -32)")
@@ -516,8 +533,10 @@ def build_parser() -> argparse.ArgumentParser:
 def main() -> int:
     parser = build_parser()
     args = parser.parse_args()
-    if args.clips < 1 or args.clips > 50:
-        parser.error("--clips must be between 1 and 50")
+    if args.clips < 1 or args.clips > 6:
+        parser.error("--clips must be between 1 and 6")
+    if args.min_importance < 0 or args.min_importance > 100:
+        parser.error("--min-importance must be between 0 and 100")
     try:
         return analyze(args)
     except (RuntimeError, OSError, ValueError) as exc:
