@@ -121,7 +121,7 @@ def score_transcript_window(start: float, end: float, cues: list[Cue]) -> dict:
                    if arc_parts < 3 else
                    "Setup/transition/payoff wording was detected; human review is still needed to confirm context and completeness.")
     return {"score": round(score, 1), "cue_count": len(inside), "signals": signals,
-            "evidence": excerpts, "uncertainty": uncertainty, "reasons": reasons}
+            "evidence": excerpts, "evidence_text": text, "uncertainty": uncertainty, "reasons": reasons}
 
 def attach_transcript_scores(candidates, cues) -> None:
     for candidate in candidates:
