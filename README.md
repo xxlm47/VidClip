@@ -121,7 +121,7 @@ If you already have a timed subtitle file, pass it with `--transcript`:
 python vidclip.py analyze video.mp4 --transcript video.srt --clips 5 --max-duration 120
 ```
 
-VidClip parses SRT/WebVTT and adds separate transcript evidence for subtitle coverage, word density, question/exclamation marks, and a small set of hook/payoff/emotion-word cues. These are transparent lexical heuristics, not true emotion detection or viral predictions. The JSON report keeps technical and transcript scores separate. Without a sidecar, the original offline audio-only workflow still works.
+VidClip parses timed SRT/WebVTT cues and adds separate transcript evidence for opening-hook wording, story-transition and payoff phrases, transcript coverage, word density, punctuation, and limited lexical signals. It also reports short transcript excerpts and an uncertainty note for each candidate. Story setup/transition/payoff checks are heuristics—not semantic understanding, verified story completeness, emotion detection, or viral predictions. Similar transcript segments can be suppressed even when they occur at different timestamps. The JSON report keeps technical and transcript scores separate. Without a sidecar or user-supplied local whisper.cpp model, the offline audio-only workflow still works.
 
 Every exported clip is checked for readable media, duration, video stream, and expected audio stream. Invalid exports stop the run with a clear error.
 
