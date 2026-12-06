@@ -44,6 +44,7 @@ class Candidate:
     reasons: List[str]
     story_score: float = 0.0
     story_analysis: Optional[dict] = None
+    scene_changes: int = 0
 
     @property
     def duration(self) -> float:
@@ -111,6 +112,33 @@ def detect_silence(path: Path, noise_db: float, min_silence: float,
         if end > start:
             silences.append((start, end))
     return silences
+
+
+def detect_scene_changes(path: Path, duration: float, threshold: float = 0.35) -> List[float]:
+    """Return scene-change timestamps using FFmpeg's scene detector.
+
+    This is an optional, CPU-intensive signal. It is recorded separately and
+    never treated as proof that a moment is interesting.
+    """
+    result = run([
+        "ffmpeg", "-hide_banner", "-nostats", "-i", str(path),
+        "-vf", "select='gt(scene,{:.3f})',showinfo".format(threshold),
+        "-an", "-f", "null", "-"
+    ], timeout=max(300, int(duration * 5)))
+    if result.returncode:
+        raise RuntimeError("FFmpeg scene analysis failed: " + result.stderr[-1400:])
+    values = [float(value) for value in re.findall(r"pts_time:([0-9]+(?:\\.[0-9]+)?)", result.stderr)]
+    return sorted(set(value for value in values if 0.0 <= value <= duration))
+
+
+def attach_scene_evidence(candidates: List[Candidate], scene_times: List[float]) -> None:
+    """Attach independent scene-change evidence without claiming semantic meaning."""
+    for candidate in candidates:
+        count = sum(1 for timestamp in scene_times
+                    if candidate.start <= timestamp < candidate.end)
+        candidate.scene_changes = count
+        if count:
+            candidate.reasons.append("{} detected scene change(s) (visual activity only)".format(count))
 
 
 def active_regions(silences: List[Tuple[float, float]], duration: float) -> List[Tuple[float, float]]:
@@ -272,7 +300,7 @@ def validate_export(path: Path, expected_duration: float, has_audio: bool,
     exported_audio = any(item.get("codec_type") == "audio" for item in streams)
     if not has_video or (has_audio and not exported_audio):
         raise RuntimeError("Export QA found a missing required stream in " + path.name)
-    if actual_duration < minimum_duration - 1.5:
+    if actual_duration + 0.001 < minimum_duration:
         raise RuntimeError("Export QA rejected {}: {:.1f}s is shorter than the required {:.1f}s minimum.".format(
             path.name, actual_duration, minimum_duration))
     if actual_duration <= 0 or actual_duration > expected_duration + 1.5:
@@ -294,10 +322,10 @@ def analyze(args: argparse.Namespace) -> int:
     duration = metadata["duration"]
     if not math.isfinite(args.min_duration) or not math.isfinite(args.max_duration):
         raise RuntimeError("Clip duration settings must be finite numbers.")
-    if args.max_duration < 8 or args.max_duration > 120:
-        raise RuntimeError("Maximum duration must be between 8 and 120 seconds.")
-    if args.min_duration < 8 or args.min_duration > args.max_duration:
-        raise RuntimeError("Minimum duration must be at least 8 seconds and no greater than max duration.")
+    if args.max_duration < 60 or args.max_duration > 120:
+        raise RuntimeError("Maximum duration must be between 60 and 120 seconds.")
+    if args.min_duration < 60 or args.min_duration > args.max_duration:
+        raise RuntimeError("Minimum duration must be at least 60 seconds and no greater than max duration.")
     if not math.isfinite(args.noise_db) or not -90 <= args.noise_db <= 0:
         raise RuntimeError("--noise-db must be between -90 and 0 dB.")
     if not math.isfinite(args.silence_duration) or args.silence_duration <= 0:
@@ -317,6 +345,11 @@ def analyze(args: argparse.Namespace) -> int:
         regions = []
     candidates = make_candidates(regions, duration, args.min_duration, args.max_duration,
                                  allow_silent=not has_audio)
+    scene_times = []
+    if getattr(args, "scene_analysis", False):
+        print("Analyzing scene changes (this adds a full video scan)...")
+        scene_times = detect_scene_changes(source, duration)
+        attach_scene_evidence(candidates, scene_times)
     transcript_path = getattr(args, "transcript", None)
     transcript_cues = []
     generated_transcript = False
@@ -349,11 +382,16 @@ def analyze(args: argparse.Namespace) -> int:
         transcript_cues = parse_subtitles(transcript_path)
         attach_transcript_scores(candidates, transcript_cues)
         print("Transcript: {} timed cues loaded; ranking includes lexical evidence.".format(len(transcript_cues)))
-    if duration + 0.01 < args.clips * args.min_duration:
-        raise RuntimeError("Source is too short for {} non-overlapping clips of at least {:.0f}s (needs at least {:.0f}s; source is {:.1f}s).".format(args.clips, args.min_duration, args.clips * args.min_duration, duration))
+    if duration < args.min_duration:
+        raise RuntimeError("Source is {:.1f}s; at least {:.0f}s is required to make even one eligible clip.".format(
+            duration, args.min_duration))
     selected = choose_non_overlapping(candidates, args.clips, duration)
-    if len(selected) != args.clips:
-        raise RuntimeError("Could only find {} of {} requested clips meeting the minimum duration. Try a longer source or adjust --noise-db; VidClip will not export short filler clips.".format(len(selected), args.clips))
+    if not selected:
+        raise RuntimeError("No qualifying clips of at least {:.0f}s were found. Try another source or review the analysis settings.".format(
+            args.min_duration))
+    if len(selected) < args.clips:
+        print("Note: found {} worthwhile clip(s), fewer than the requested maximum of {}. No filler clips will be created.".format(
+            len(selected), args.clips))
     too_short = [item for item in selected if item.duration + 0.01 < args.min_duration]
     if too_short:
         raise RuntimeError("Internal selection safety check stopped export: a selected clip was shorter than {:.1f}s.".format(
@@ -399,7 +437,7 @@ def analyze(args: argparse.Namespace) -> int:
         report_items.append(entry)
     report = {
         "app": "VidClip",
-        "version": "0.1.0-dev",
+        "version": "0.2.0",
         "source": source.name,
         "source_duration_seconds": round(duration, 3),
         "source_has_audio": has_audio,
@@ -416,7 +454,8 @@ def analyze(args: argparse.Namespace) -> int:
         "review_required": True,
         "settings": {"noise_db": args.noise_db, "silence_duration": args.silence_duration,
                      "min_duration": args.min_duration, "max_duration": args.max_duration,
-                     "aspect": args.aspect},
+                     "aspect": args.aspect, "scene_analysis": bool(scene_times),
+                     "scene_change_count": len(scene_times)},
         "clips": report_items
     }
     (outdir / "report.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
@@ -459,8 +498,9 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("analyze", help="analyze a video and export ranked clips")
     p.add_argument("input", help="path to a local video file")
     p.add_argument("--clips", type=int, default=4, help="number of non-overlapping clips (default: 4)")
-    p.add_argument("--min-duration", type=float, default=90.0, help="minimum clip length in seconds (default: 90)")
+    p.add_argument("--min-duration", type=float, default=90.0, help="minimum clip length; hard floor is 60 seconds (default: 90)")
     p.add_argument("--max-duration", type=float, default=120.0, help="maximum clip length; hard limit 120 seconds")
+    p.add_argument("--scene-analysis", action="store_true", help="add optional FFmpeg scene-change evidence (extra full video scan)")
     p.add_argument("--noise-db", type=float, default=-32.0, help="silence threshold in dB (default: -32)")
     p.add_argument("--silence-duration", type=float, default=0.45, help="minimum silence interval in seconds")
     p.add_argument("--aspect", choices=("source", "vertical"), default="source",
