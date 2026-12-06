@@ -32,11 +32,17 @@ class VidClipBaselineTests(unittest.TestCase):
                 vidclip.validate_export("clip.mp4", 120.0, False, minimum_duration=90.0)
 
 
-    def test_hard_minimum_is_60_seconds(self):
-        with self.assertRaises(SystemExit):
-            vidclip.build_parser().parse_args([
-                "analyze", "input.mp4", "--min-duration", "59"
-            ])
+    def test_hard_minimum_rejects_59_seconds(self):
+        args = vidclip.build_parser().parse_args([
+            "analyze", "input.mp4", "--min-duration", "59"
+        ])
+        with patch.object(vidclip.Path, "is_file", return_value=True), \\
+             patch.object(vidclip, "require_tools"), \\
+             patch.object(vidclip, "probe", return_value={
+                 "duration": 180.0, "has_audio": False, "streams": []
+             }):
+            with self.assertRaisesRegex(RuntimeError, "at least 60 seconds"):
+                vidclip.analyze(args)
 
     def test_clip_count_cannot_exceed_six(self):
         with self.assertRaises(SystemExit):
